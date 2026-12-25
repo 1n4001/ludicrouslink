@@ -65,7 +65,7 @@ Steps:
 |----------|-------|
 | Runner | `ubuntu-latest` |
 | JDK | 17 (Temurin) |
-| Android SDK | via `android-actions/setup-android@v3` |
+| Android SDK | via `android-actions/setup-android@v4` (`platform-tools` only; the old `tools` package is gone) |
 
 Steps:
 
