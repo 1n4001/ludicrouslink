@@ -47,6 +47,14 @@ function sendTouch(ws: WebSocket, action: TouchAction, x: number, y: number) {
     ws.send(builder.asUint8Array());
 }
 
+function withPairToken(url: string, token: string): string {
+    const trimmed = token.trim();
+    if (!trimmed) return url;
+    const parsed = new URL(url);
+    parsed.searchParams.set('token', trimmed);
+    return parsed.toString();
+}
+
 export const StreamViewer: React.FC = () => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -65,6 +73,13 @@ export const StreamViewer: React.FC = () => {
 
     const [isConnected, setIsConnected] = useState(false);
     const [wsUrl, setWsUrl] = useState('ws://localhost:8080/ws');
+    const [pairToken, setPairToken] = useState(() => {
+        try {
+            return localStorage.getItem('ludicrouslink.pairToken') ?? '';
+        } catch {
+            return '';
+        }
+    });
     const [fps, setFps] = useState(0);
     const [latency, setLatency] = useState<string>('-');
     const [status, setStatus] = useState('Disconnected');
@@ -154,12 +169,20 @@ export const StreamViewer: React.FC = () => {
         if (wsRef.current) return;
 
         try {
+            try {
+                localStorage.setItem('ludicrouslink.pairToken', pairToken);
+            } catch {
+                // The car browser may block storage. The token is still sent this session.
+            }
+            const target = withPairToken(url, pairToken);
             setStatus('Connecting...');
-            const ws = new WebSocket(url);
+            const ws = new WebSocket(target);
             ws.binaryType = 'arraybuffer'; // Receive binary FlatBuffer messages
             wsRef.current = ws;
+            let opened = false;
 
             ws.onopen = async () => {
+                opened = true;
                 console.log('WebSocket connected');
                 setIsConnected(true);
                 setStatus('Connected');
@@ -226,11 +249,12 @@ export const StreamViewer: React.FC = () => {
             };
 
             ws.onclose = () => {
-                const reason = 'WebSocket closed';
+                const refused = !opened;
+                const reason = refused ? 'Connection refused. Check the pairing token.' : 'WebSocket closed';
                 console.log(reason);
-                addLog(reason, 'warn');
+                addLog(reason, refused ? 'error' : 'warn');
                 setIsConnected(false);
-                setStatus('Disconnected');
+                setStatus(refused ? 'Pairing failed' : 'Disconnected');
                 wsRef.current = null;
                 if (decoderRef.current) {
                     decoderRef.current.close();
@@ -248,7 +272,7 @@ export const StreamViewer: React.FC = () => {
             console.error("Connection failed", e);
             setStatus('Connection Failed');
         }
-    }, [addLog, isWebCodecsSupported]);
+    }, [addLog, isWebCodecsSupported, pairToken]);
 
     const disconnect = useCallback(() => {
         if (wsRef.current) {
@@ -358,6 +382,8 @@ export const StreamViewer: React.FC = () => {
                 onScreenshot={takeScreenshot}
                 wsUrl={wsUrl}
                 setWsUrl={setWsUrl}
+                pairToken={pairToken}
+                setPairToken={setPairToken}
                 fps={fps}
                 latency={latency}
                 status={status}

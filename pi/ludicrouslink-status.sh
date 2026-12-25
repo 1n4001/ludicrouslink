@@ -8,8 +8,9 @@ if [[ -f "$ENV_FILE" ]]; then
 fi
 
 gateway="${AP_ADDRESS%%/*}"
-echo "Tesla Wi-Fi:  ${AP_SSID:-LudicrousLink}"
-echo "Tesla URL:    http://${gateway:-100.64.0.1}:${HTTP_PORT:-8080}"
+echo "Tesla Wi-Fi:     ${AP_SSID:-LudicrousLink}"
+echo "Tesla URL:       http://${gateway:-100.64.0.1}:${HTTP_PORT:-8080}"
+echo "Pairing token:   ${LUDICROUSLINK_TOKEN:-<not set, sockets are open>}"
 echo
 echo "Addresses:"
 ip -4 -br addr

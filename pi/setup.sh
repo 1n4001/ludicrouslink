@@ -3,6 +3,21 @@
 # Wi-Fi AP at 100.64.0.1 for the car, NAT out through the phone's USB tether.
 set -euo pipefail
 
+# 8 characters from a keyboard-safe alphabet, shown as ABCD-EFGH.
+# 256 is divisible by 32, so a random byte has no modulo bias.
+gen_pair_token() {
+    local alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
+    local raw i hex dec idx out=""
+    raw="$(openssl rand -hex 8)"
+    for i in 0 1 2 3 4 5 6 7; do
+        hex="${raw:i*2:2}"
+        dec=$((16#$hex))
+        idx=$((dec % 32))
+        out+="${alphabet:idx:1}"
+    done
+    printf '%s-%s\n' "${out:0:4}" "${out:4:4}"
+}
+
 if [[ "$(id -u)" -ne 0 ]]; then
     echo "Run as root: sudo $0" >&2
     exit 1
@@ -30,6 +45,9 @@ HTTP_PORT="${HTTP_PORT:-8080}"
 
 if [[ -z "${AP_PASSWORD:-}" ]]; then
     AP_PASSWORD="$(openssl rand -hex 8)"
+fi
+if [[ -z "${LUDICROUSLINK_TOKEN:-}" ]]; then
+    LUDICROUSLINK_TOKEN="$(gen_pair_token)"
 fi
 
 case "$AP_BAND" in
@@ -77,8 +95,11 @@ AP_ADDRESS=${AP_ADDRESS}
 DHCP_START=${DHCP_START}
 DHCP_END=${DHCP_END}
 HTTP_PORT=${HTTP_PORT}
+LUDICROUSLINK_TOKEN=${LUDICROUSLINK_TOKEN}
 EOF
 chmod 600 "$ENV_DEST"
+printf 'LUDICROUSLINK_TOKEN=%s\n' "$LUDICROUSLINK_TOKEN" >/etc/ludicrouslink/gateway.env
+chmod 600 /etc/ludicrouslink/gateway.env
 
 GATEWAY="${AP_ADDRESS%%/*}"
 
@@ -221,6 +242,8 @@ fi
 
 echo
 echo "Tesla joins Wi-Fi \"${AP_SSID}\"  password: ${AP_PASSWORD}"
+echo "Pairing token: ${LUDICROUSLINK_TOKEN}"
+echo "Type that token into the phone and the Tesla browser. Dashes are optional."
 echo "In the Tesla browser open  http://${GATEWAY}:${HTTP_PORT}"
 echo "Password is stored in ${ENV_DEST}"
 echo "Phone USB tether: plug the phone into a USB-A port, then run ludicrouslink-status"

@@ -203,11 +203,16 @@ class ScreenService: Service() {
         }
     }
 
-    fun startStream(host: String, port: Int) {
+    fun startStream(host: String, port: Int, token: String) {
         val streamer = webSocketStreamer ?: return
         if (!streamer.isStreaming()) {
-            val url = "ws://$host:$port/publish"
-            AppLog.i(TAG, "Starting stream to $url")
+            val base = "ws://$host:$port/publish"
+            val url = if (token.isBlank()) {
+                base
+            } else {
+                base + "?token=" + android.net.Uri.encode(token.trim())
+            }
+            AppLog.i(TAG, "Starting stream to $base")
             val success = streamer.startStream(url)
             if (success) {
                 AppLog.i(TAG, "Stream started successfully")

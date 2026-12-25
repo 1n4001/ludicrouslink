@@ -8,8 +8,10 @@ import (
 	"log"
 	"ludicrouslink/backend/pkg/discovery"
 	"ludicrouslink/backend/pkg/hub"
+	"ludicrouslink/backend/pkg/pair"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/gorilla/websocket"
 )
@@ -18,10 +20,20 @@ var (
 	httpPort = flag.Int("http", 8080, "HTTP server port (viewer /ws and publisher /publish)")
 	tlsCert  = flag.String("cert", "", "Path to TLS certificate file")
 	tlsKey   = flag.String("key", "", "Path to TLS private key file")
+	token    = flag.String("token", "", "Pairing token for /ws and /publish. Defaults to LUDICROUSLINK_TOKEN. Empty disables pairing.")
 )
 
 func main() {
 	flag.Parse()
+	if *token == "" {
+		*token = os.Getenv("LUDICROUSLINK_TOKEN")
+	}
+	*token = pair.Normalize(*token)
+	if *token == "" {
+		log.Printf("pairing token is not set; /ws and /publish are open")
+	} else {
+		log.Printf("pairing token required for /ws and /publish")
+	}
 
 	addr := fmt.Sprintf(":%d", *httpPort)
 
@@ -87,6 +99,9 @@ var upgrader = websocket.Upgrader{
 }
 
 func serveWs(h *hub.Hub, w http.ResponseWriter, r *http.Request) {
+	if !authorized(w, r) {
+		return
+	}
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Println(err)
@@ -109,6 +124,9 @@ func serveWs(h *hub.Hub, w http.ResponseWriter, r *http.Request) {
 }
 
 func servePublisher(h *hub.Hub, w http.ResponseWriter, r *http.Request) {
+	if !authorized(w, r) {
+		return
+	}
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Println(err)
@@ -130,4 +148,25 @@ func servePublisher(h *hub.Hub, w http.ResponseWriter, r *http.Request) {
 
 	go client.WritePump()
 	go client.ReadPump()
+}
+
+func authorized(w http.ResponseWriter, r *http.Request) bool {
+	if pair.Equal(*token, presentedToken(r)) {
+		return true
+	}
+	log.Printf("rejected %s from %s: pairing token", r.URL.Path, r.RemoteAddr)
+	http.Error(w, "pairing token required", http.StatusUnauthorized)
+	return false
+}
+
+func presentedToken(r *http.Request) string {
+	if q := r.URL.Query().Get("token"); q != "" {
+		return q
+	}
+	header := r.Header.Get("Authorization")
+	const prefix = "Bearer "
+	if len(header) >= len(prefix) && strings.EqualFold(header[:len(prefix)], prefix) {
+		return strings.TrimSpace(header[len(prefix):])
+	}
+	return ""
 }

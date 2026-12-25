@@ -8,6 +8,7 @@ Type=simple
 User=ludicrouslink
 Group=ludicrouslink
 WorkingDirectory=/opt/ludicrouslink
+EnvironmentFile=-/etc/ludicrouslink/gateway.env
 ExecStart=/opt/ludicrouslink/ludicrouslink -http 8080
 Restart=on-failure
 RestartSec=2

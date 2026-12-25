@@ -37,7 +37,7 @@ Enter `host:8080`, or leave the field empty and tap a discovered gateway. Grant 
 sudo ./pi/setup.sh
 ```
 
-The Pi's Wi-Fi is an access point at **100.64.0.1** (the Tesla browser will not open a `192.168` address). The phone is USB-ethernet-tethered into the Pi, and the car's traffic is NATed out that link. Audio stays on Bluetooth. Steps for the phone and the car are in [docs/pi-tesla.md](docs/pi-tesla.md).
+The Pi's Wi-Fi is an access point at **100.64.0.1** (the Tesla browser will not open a `192.168` address). The phone is USB-ethernet-tethered into the Pi, and the car's traffic is NATed out that link. Setup prints a pairing token; the phone and the browser both send it before a socket is accepted. Audio stays on Bluetooth. Steps for the phone and the car are in [docs/pi-tesla.md](docs/pi-tesla.md).
 
 ## System Architecture
 

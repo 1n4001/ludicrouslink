@@ -8,6 +8,8 @@ interface ControlsProps {
     onScreenshot: () => void;
     wsUrl: string;
     setWsUrl: (url: string) => void;
+    pairToken: string;
+    setPairToken: (token: string) => void;
     fps: number;
     latency: string;
     status: string;
@@ -21,6 +23,8 @@ export const Controls: React.FC<ControlsProps> = ({
     onScreenshot,
     wsUrl,
     setWsUrl,
+    pairToken,
+    setPairToken,
     fps,
     latency,
     status,
@@ -70,6 +74,17 @@ export const Controls: React.FC<ControlsProps> = ({
                         value={wsUrl}
                         onChange={(e) => setWsUrl(e.target.value)}
                         placeholder="ws://host:port/ws"
+                        disabled={isConnected}
+                    />
+                    <input
+                        type="text"
+                        className="url-input token-input"
+                        value={pairToken}
+                        onChange={(e) => setPairToken(e.target.value)}
+                        placeholder="Pairing token"
+                        autoCapitalize="characters"
+                        autoCorrect="off"
+                        spellCheck={false}
                         disabled={isConnected}
                     />
                 </div>

@@ -90,7 +90,7 @@ class WebSocketStreamer(
 
     private fun connectAndStream(url: String) {
         try {
-            AppLog.i(TAG, "Connecting to $url...")
+            AppLog.i(TAG, "Connecting to ${url.substringBefore('?')}...")
 
             val request = Request.Builder().url(url).build()
             webSocket = client.newWebSocket(request, object : WebSocketListener() {
@@ -116,7 +116,11 @@ class WebSocketStreamer(
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
-                    AppLog.e(TAG, "WebSocket error: ${t.message}")
+                    if (response?.code == 401) {
+                        AppLog.e(TAG, "Pairing token rejected")
+                    } else {
+                        AppLog.e(TAG, "WebSocket error: ${t.message}")
+                    }
                     stopStream()
                     disconnectCallback("Failure: ${t.message}")
                 }

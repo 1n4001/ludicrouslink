@@ -38,6 +38,8 @@ It prints the Wi-Fi name and password. The password is also in `/etc/ludicrousli
 | Band | 5 GHz, channel 36 |
 | Viewer | `http://100.64.0.1:8080` |
 
+Setup also prints a pairing token like `K7QM-24HX`. Type it into the phone's **Pairing token** field and into the token box in the Tesla browser. The page loads without it. The video socket and the phone's publisher do not. Dashes and case do not matter. `sudo ludicrouslink-status` prints the token again.
+
 If the car does not list the network, set `AP_BAND=2.4` and `AP_CHANNEL=6` in `/etc/ludicrouslink.env` and run `sudo ./pi/setup.sh` again.
 
 Check the result:
@@ -67,14 +69,14 @@ sudo ludicrouslink-status
 
 The NAT table should name that USB interface. A ping from the Pi (`ping -c 2 1.1.1.1`) should work while the phone has signal.
 
-In the LudicrousLink app, leave the address blank if mDNS finds the Pi over the USB link. If it does not, enter the Pi's address on that USB interface with port `8080`. That address is in the status output. It is not `100.64.0.1` (that address is only on the Tesla Wi-Fi).
+In the LudicrousLink app, enter the pairing token from setup. Leave the address blank if mDNS finds the Pi over the USB link. If it does not, enter the Pi's address on that USB interface with port `8080`. That address is in the status output. It is not `100.64.0.1` (that address is only on the Tesla Wi-Fi).
 
 ## 3. Tesla
 
 1. Controls → Wi-Fi → `LudicrousLink`, and enter the password from setup.
 2. Turn on **Remain connected in Drive**.
 3. The car drops a Wi-Fi network that has no internet. The phone tether has to be up before this will stick.
-4. Open the browser to **http://100.64.0.1:8080**.
+4. Open the browser to **http://100.64.0.1:8080** and enter the pairing token.
 5. Pair the phone to the car over **Bluetooth** for audio. The stream in the browser is video and touch only.
 
 ## What the script installs

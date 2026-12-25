@@ -26,6 +26,8 @@ Browser pointer events
 
 Default port is **8080** for both the viewer and the publisher. mDNS type is `_ludicrouslink._tcp` on that port. Do not reintroduce port 8888 or `_http._tcp`.
 
+`-token` or `LUDICROUSLINK_TOKEN` gates `/ws` and `/publish`. The HTML page stays open so the token can be typed. An empty token leaves the sockets open for local development. Do not put the token in mDNS. Compare it with `pkg/pair`. Dashes and case are ignored.
+
 ## Where the code is
 
 - Android publisher: `ludicrouslinkAndroid/.../WebSocketStreamer.kt`, `ScreenService.kt`, `MainActivity.kt`, `ServiceDiscovery.kt`, `TouchInjectionService.kt`
