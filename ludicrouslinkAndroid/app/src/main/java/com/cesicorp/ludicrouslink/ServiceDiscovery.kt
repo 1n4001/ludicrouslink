@@ -82,7 +82,7 @@ class ServiceDiscovery(private val context: Context) {
         private val context: Context,
         private val publish: (NsdServiceInfo) -> Unit
     ) {
-        private val callbacks = mutableListOf<Pair<NsdServiceInfo, NsdManager.ServiceInfoCallback>>()
+        private val callbacks = mutableListOf<NsdManager.ServiceInfoCallback>()
 
         fun resolve(serviceInfo: NsdServiceInfo) {
             val callback = object : NsdManager.ServiceInfoCallback {
@@ -106,16 +106,16 @@ class ServiceDiscovery(private val context: Context) {
                     ContextCompat.getMainExecutor(context),
                     callback
                 )
-                callbacks.add(serviceInfo to callback)
+                callbacks.add(callback)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to register service info callback", e)
             }
         }
 
         fun stop() {
-            for ((info, callback) in callbacks) {
+            for (callback in callbacks) {
                 try {
-                    nsdManager.unregisterServiceInfoCallback(info, callback)
+                    nsdManager.unregisterServiceInfoCallback(callback)
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to unregister service callback", e)
                 }
