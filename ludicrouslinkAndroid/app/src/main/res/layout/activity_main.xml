@@ -48,6 +48,15 @@
             android:hint="192.168.1.100:8080"
             android:singleLine="true" />
 
+        <TextView
+            android:id="@+id/tvDiscovered"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textSize="14sp"
+            android:textColor="#7C4DFF"
+            android:visibility="gone" />
+
         <!-- Quality Preset -->
         <TextView
             android:layout_width="match_parent"

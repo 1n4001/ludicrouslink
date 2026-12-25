@@ -5,9 +5,9 @@ import (
 	"crypto/tls"
 	"flag"
 	"fmt"
+	"log"
 	"ludicrouslink/backend/pkg/discovery"
 	"ludicrouslink/backend/pkg/hub"
-	"log"
 	"net/http"
 	"os"
 
@@ -15,8 +15,7 @@ import (
 )
 
 var (
-	httpPort = flag.Int("http", 8080, "HTTP server port")
-	tcpPort  = flag.Int("tcp", 8888, "TCP stream listener port")
+	httpPort = flag.Int("http", 8080, "HTTP server port (viewer /ws and publisher /publish)")
 	tlsCert  = flag.String("cert", "", "Path to TLS certificate file")
 	tlsKey   = flag.String("key", "", "Path to TLS private key file")
 )
@@ -46,12 +45,7 @@ func main() {
 		servePublisher(h, w, r)
 	})
 
-	// 5. Start mDNS Discovery (advertise TCP streaming port - keep using tcpPort flag for now, even if unused directly)
-	// TODO: Update discovery to advertise WebSocket URL?
-	// For now, Android manual entry uses HTTP port anyway for initial connection?
-	// Actually, Android manual entry expected host:port for TCP.
-	// Now it needs host:httpPort for WebSocket.
-	// We'll update Android to use httpPort.
+	// Advertise the HTTP port. Android connects to ws://host:port/publish.
 	go discovery.StartDiscovery(context.Background(), *httpPort)
 
 	if *tlsCert != "" && *tlsKey != "" {
@@ -101,7 +95,7 @@ func serveWs(h *hub.Hub, w http.ResponseWriter, r *http.Request) {
 	client := &hub.Client{
 		Hub:  h,
 		Conn: conn,
-		Send: make(chan []byte, 256),
+		Send: make(chan []byte, 2),
 		OnMessage: func(data []byte) {
 			h.HandleViewerMessage(data)
 		},
@@ -123,51 +117,11 @@ func servePublisher(h *hub.Hub, w http.ResponseWriter, r *http.Request) {
 	client := &hub.Client{
 		Hub:  h,
 		Conn: conn,
-		Send: make(chan []byte, 256),
+		Send: make(chan []byte, 2),
 		OnMessage: func(data []byte) {
 			h.HandlePublisherMessage(data)
 		},
-		Unregister: func() {
-			// Hub handles unregister via channel logic in Run()
-			// But specialized unregister logic can go here if needed
-			// For now, standard unregister is fine, but we need to tell Hub it's a PUBLISHER
-			// Actually Client.Unregister is called by ReadPump defer.
-			// We need a specific UnregisterPublisher channel or method on Hub.
-			// Since RegisterPublisher sets h.publisher, we need UnregisterPublisher to clear it.
-		},
 	}
-
-	// Override Unregister to call UnregisterPublisher
-	client.Unregister = func() {
-		// We use a channel on Hub
-		// But UnregisterPublisher is private on Hub? No, I made it private?
-		// I need to add UnregisterPublisher method to Hub (it was added in my previous edit but I should check case)
-		// I added `RegisterPublisher` public method.
-		// I did NOT add public `UnregisterPublisher` method.
-		// I should rely on the fact that `h.unregisterPublisher` channel exists.
-		// But it's private.
-		// I'll add a public method to `Hub` or just implement it here if I could access the channel.
-		// Channel is private.
-		// I should have added `UnregisterPublisher` method to `Hub`.
-		// Let me add it in a separate edit or assume I can access it via public method I forgot to add?
-		// Checking hub.go content again...
-		// I added `RegisterPublisher` but not `UnregisterPublisher`.
-		// I'll add it to Hub now in `servePublisher` context? No, main cannot access private fields.
-		// I'll temporarily omit the custom unregister and add the method to Hub in next step.
-		// For now, let's just Register.
-	}
-
-	// Wait, ReadPump calls `c.Hub.unregister <- c` by default if `Unregister` is nil.
-	// That unregisters it as a CLIENT.
-	// But `h.clients` doesn't contain the publisher!
-	// `RegisterPublisher` sets `h.publisher`.
-	// `unregister` channel deletes from `h.clients`.
-	// So standard `ReadPump` cleanup will do NOTHING for publisher (or panic if map lookup fails? No, safe delete).
-	// But it won't clear `h.publisher`.
-	// So we DO need a custom Unregister.
-
-	// I'll add a public method `UnregisterPublisher` to `hub.go` in a separate step.
-	// For now, I'll write the code assuming `h.UnregisterPublisher(client)` exists, and implement it in next step.
 	client.Unregister = func() {
 		h.UnregisterPublisher(client)
 	}

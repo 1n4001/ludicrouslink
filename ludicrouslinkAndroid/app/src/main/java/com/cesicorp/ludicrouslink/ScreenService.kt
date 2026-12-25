@@ -6,11 +6,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.media.MediaCodecInfo
+import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
-import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 
@@ -74,10 +73,10 @@ class ScreenService: Service() {
 
 
     fun updateNotification() {
-        showNotification(if (isStreaming()) "Streaming" else "Ready")
+        showNotification(if (isStreaming()) "Streaming" else "Ready", capturing = isStreaming())
     }
 
-    private fun showNotification(content: String) {
+    private fun showNotification(content: String, capturing: Boolean) {
         val notificationIntent = Intent(this, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(this, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE)
 
@@ -90,12 +89,10 @@ class ScreenService: Service() {
             .setSilent(true)
 
         if (isStreaming()) {
-            // While streaming: show Stop
             val stopIntent = Intent(this, ScreenService::class.java).apply { action = ACTION_STOP }
             val stopPi = PendingIntent.getService(this, 1, stopIntent, PendingIntent.FLAG_IMMUTABLE)
             builder.addAction(android.R.drawable.ic_media_pause, "Stop", stopPi)
         } else {
-            // While idle: show Start (opens the app to initiate)
             val startIntent = Intent(this, MainActivity::class.java).apply {
                 action = ACTION_START
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -104,22 +101,33 @@ class ScreenService: Service() {
             builder.addAction(android.R.drawable.ic_media_play, "Start", startPi)
         }
 
-        // Always show Quit
         val quitIntent = Intent(this, ScreenService::class.java).apply { action = ACTION_QUIT }
         val quitPi = PendingIntent.getService(this, 3, quitIntent, PendingIntent.FLAG_IMMUTABLE)
         builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Quit", quitPi)
 
-        val notification = builder.build()
-        startForeground(notifyId, notification)
+        ensureForeground(capturing, builder.build())
     }
 
-    private fun keepAliveTrick() {
-        val notification = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.drawable.notification_icon)
-            .setSilent(true)
-            .setOngoing(false)
-            .build()
-        startForeground(notifyId, notification)
+    /**
+     * Promote immediately. Idle uses specialUse so Android 14+ does not reject
+     * a mediaProjection service before the user grants capture. Capture upgrades
+     * the type before getMediaProjection().
+     */
+    private fun ensureForeground(capturing: Boolean, notification: android.app.Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val type = if (capturing) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            }
+            startForeground(notifyId, notification, type)
+        } else {
+            startForeground(
+                notifyId,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            )
+        }
     }
 
     override fun onBind(p0: Intent?): IBinder? {
@@ -127,12 +135,14 @@ class ScreenService: Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // startForegroundService was already called. Promote before doing anything else.
+        showNotification(if (isStreaming()) "Streaming" else "Ready", capturing = isStreaming())
         when (intent?.action) {
             ACTION_STOP -> {
                 AppLog.i(TAG, "Stop requested from notification")
                 stopStream()
                 updateNotification()
-                return START_NOT_STICKY
+                return START_STICKY
             }
             ACTION_QUIT -> {
                 AppLog.i(TAG, "Quit requested from notification")
@@ -142,7 +152,7 @@ class ScreenService: Service() {
                 return START_NOT_STICKY
             }
         }
-        return super.onStartCommand(intent, flags, startId)
+        return START_STICKY
     }
 
 
@@ -169,11 +179,16 @@ class ScreenService: Service() {
     }
 
     fun prepareStream(resultCode: Int, data: Intent): Boolean {
-        showNotification("Streaming Controls")
-        // Create a new streamer with current quality settings
+        // mediaProjection type must be active before getMediaProjection().
+        showNotification("Streaming Controls", capturing = true)
         val streamer = createStreamer()
         webSocketStreamer = streamer
-        return streamer.prepareMediaProjection(resultCode, data)
+        val prepared = streamer.prepareMediaProjection(resultCode, data)
+        if (!prepared) {
+            webSocketStreamer = null
+            showNotification("Ready", capturing = false)
+        }
+        return prepared
     }
 
     private fun onStreamDisconnected(reason: String) {

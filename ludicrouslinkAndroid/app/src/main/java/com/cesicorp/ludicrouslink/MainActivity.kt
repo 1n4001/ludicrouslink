@@ -26,13 +26,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLog: TextView
     private lateinit var svLog: ScrollView
     private lateinit var rgQuality: RadioGroup
+    private lateinit var tvDiscovered: TextView
+    private var serviceDiscovery: ServiceDiscovery? = null
+    private var discoveredAddress: String? = null
 
     private var isStreaming = false
     private val REQUEST_PERMISSIONS = 1001
     private val PREFS_NAME = "LudicrousLinkPrefs"
     private val KEY_GATEWAY_ADDRESS = "gateway_address"
     private val KEY_QUALITY = "quality"
-    private val DEFAULT_PORT = 8888
+    private val DEFAULT_PORT = 8080
 
     private val mediaProjectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -88,6 +91,10 @@ class MainActivity : AppCompatActivity() {
         tvLog = findViewById(R.id.tvLog)
         svLog = findViewById(R.id.svLog)
         rgQuality = findViewById(R.id.rgQuality)
+        tvDiscovered = findViewById(R.id.tvDiscovered)
+        tvDiscovered.setOnClickListener {
+            discoveredAddress?.let { address -> etGatewayAddress.setText(address) }
+        }
 
         // Bind AppLog to UI
         AppLog.bind(tvLog, svLog)
@@ -154,6 +161,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             registerReceiver(streamReceiver, filter)
         }
+        startGatewayDiscovery()
     }
 
     private fun parseAddress(address: String): Pair<String, Int> {
@@ -223,6 +231,9 @@ class MainActivity : AppCompatActivity() {
         val screenService = ScreenService.INSTANCE
         if (screenService != null) {
             if (screenService.isPrepared()) {
+                if (!TouchInjectionService.isEnabled(this)) {
+                    AppLog.w(TAG, "Touch control is off. Enable LudicrousLink in Settings > Accessibility.")
+                }
                 screenService.startStream(host, port)
                 AppLog.i(TAG, "Stream started")
             } else {
@@ -294,12 +305,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        serviceDiscovery?.stopDiscovery()
+        serviceDiscovery = null
         super.onDestroy()
         unregisterReceiver(streamReceiver)
         AppLog.unbind()
         val screenService = ScreenService.INSTANCE
         if (screenService != null && !screenService.isStreaming()) {
             stopService(Intent(this, ScreenService::class.java))
+        }
+    }
+
+    private fun startGatewayDiscovery() {
+        serviceDiscovery = ServiceDiscovery(this).also { discovery ->
+            discovery.startDiscovery { gateway ->
+                val address = "${gateway.host}:${gateway.port}"
+                discoveredAddress = address
+                tvDiscovered.visibility = android.view.View.VISIBLE
+                tvDiscovered.text = "Found $address — tap to use"
+                if (etGatewayAddress.text.isNullOrBlank()) {
+                    etGatewayAddress.setText(address)
+                }
+                AppLog.i(TAG, "Discovered gateway $address")
+            }
         }
     }
 

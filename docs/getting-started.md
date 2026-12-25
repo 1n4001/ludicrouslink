@@ -4,46 +4,33 @@
 
 | Component | Requirement |
 |-----------|-------------|
-| **Android** | Android 10+ device |
-| **Java** | JDK 17+ (for Gradle) |
-| **Go** | 1.22+ |
-| **Node.js** | 20+ (optional — Gradle can manage it) |
+| Android | Android 12+ (minSdk 31) |
+| Java | JDK 17+ |
+| Go | 1.22+ |
+| Node.js | 20+ (optional; Gradle can install it) |
 
-## Running the Server
-
-The project is a Gradle monorepo. A single command builds the frontend, bundles it into the backend, and starts the server:
+## Server
 
 ```bash
 ./gradlew runBackend
 ```
 
-This will:
+That builds the frontend, copies it to `backend/public/`, and listens on port **8080**.
 
-1. **Build the React frontend** — runs `npm run build` in `frontend/`.
-2. **Copy assets** — copies `frontend/dist/` to `backend/public/`.
-3. **Tidy Go modules** — runs `go mod tidy`.
-4. **Compile the Go backend** — produces the server binary.
-5. **Start the server** — listens on port `8080` (HTTP) and `8888` (TCP stream).
+Open <http://localhost:8080> and press Connect.
 
-Once running, open **<http://localhost:8080>** in your browser.
-
-## Running the Android App
-
-Build and install the debug APK:
+## Phone
 
 ```bash
 ./gradlew :ludicrouslinkAndroid:app:installDebug
 ```
 
-Or open `ludicrouslinkAndroid/` in Android Studio.
+The phone and the computer must be on the same LAN.
 
-!!! tip "Network"
-    Make sure your Android device and host machine are on the same local network. The Android app sends the MPEG-TS stream to the gateway's TCP port (default `8888`).
+1. Start the app. If mDNS finds the gateway, the address field fills in. Otherwise enter `host:8080`.
+2. Pick a quality and start streaming. Accept the screen-capture prompt.
+3. For touch control, enable LudicrousLink under Settings, Accessibility.
 
-## First Stream
+A host with no port uses **8080**, which is the HTTP server. The old TCP port 8888 is not used.
 
-1. Start the backend: `./gradlew runBackend`
-2. Open `http://localhost:8080` in your browser and click **Connect**.
-3. Launch the LudicrousLink app on your Android device.
-4. Grant screen capture permission when prompted.
-5. The stream should appear in the browser within seconds.
+Audio is not streamed. The car plays it over Bluetooth.

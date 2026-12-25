@@ -1,3 +1,6 @@
+// Package mpegts is not used by the running server.
+// The phone publishes FlatBuffer H.264 frames on WebSocket /publish.
+// This parser is the abandoned TCP length-prefixed transport; do not wire it back in.
 package mpegts
 
 import (
@@ -39,7 +42,7 @@ func (p *Parser) HandleStream(r io.Reader) {
 		if length == 0 {
 			continue
 		}
-		
+
 		// Sanity check for length (prevent OOM on bad data)
 		if length > 10*1024*1024 { // 10MB max frame
 			log.Printf("Frame invalid length: %d", length)

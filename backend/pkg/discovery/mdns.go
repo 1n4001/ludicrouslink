@@ -13,13 +13,13 @@ type Service struct {
 
 func NewService(instanceName string, port int) (*Service, error) {
 	// Register the service
-	// _http._tcp.local.
+	// _ludicrouslink._tcp.local. — must match Android NsdManager.
 	server, err := zeroconf.Register(
 		instanceName,
-		"_http._tcp",
+		"_ludicrouslink._tcp",
 		"local.",
 		port,
-		[]string{"txtv=0", "lo=1", "la=2"},
+		[]string{"txtv=0", "lo=1", "la=2", "path=/publish"},
 		nil,
 	)
 	if err != nil {
@@ -43,8 +43,8 @@ func StartDiscovery(ctx context.Context, port int) {
 		return
 	}
 	defer service.Shutdown()
-	
-	log.Printf("mDNS service started: LudicrousLink Gateway._http._tcp.local. on port %d", port)
+
+	log.Printf("mDNS service started: LudicrousLink Gateway._ludicrouslink._tcp.local. on port %d", port)
 
 	<-ctx.Done()
 	log.Println("Stopping mDNS service...")

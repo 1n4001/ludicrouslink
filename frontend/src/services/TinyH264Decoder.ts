@@ -13,6 +13,7 @@ export class TinyH264Decoder {
         const canvas = document.createElement('canvas');
         canvas.style.width = '100%';
         canvas.style.height = '100%';
+        canvas.style.objectFit = 'contain';
         canvas.style.backgroundColor = '#000';
         this.container.appendChild(canvas);
 
