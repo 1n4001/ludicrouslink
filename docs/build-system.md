@@ -30,7 +30,7 @@ include(":backend")
 
 Uses the [`com.github.node-gradle.node`](https://github.com/node-gradle/gradle-node-plugin) plugin:
 
-- Automatically downloads **Node.js 20.10.0** and **npm 10.2.3**.
+- Automatically downloads **Node.js 24.24.0** and **npm 11.21.3**.
 - Exposes `npm_run_build` task which runs `npm run build`.
 - No system-wide Node.js installation required.
 

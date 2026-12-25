@@ -7,7 +7,7 @@
 | Android | Android 12+ (minSdk 31) |
 | Java | JDK 17+ |
 | Go | 1.22+ |
-| Node.js | 20+ (optional; Gradle can install it) |
+| Node.js | 24+ (optional; Gradle can install it) |
 
 ## Server
 

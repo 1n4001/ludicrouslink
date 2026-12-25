@@ -11,7 +11,7 @@ Streams an Android screen to a browser on the local network. The phone encodes H
 - **Host**: Windows/Linux/macOS with:
   - Java 17+ (for Gradle)
   - Go 1.22+
-  - Node.js 20+ (optional, Gradle can manage it)
+  - Node.js 24+ (optional, Gradle can manage it)
 
 ### Running the Server
 

@@ -5,10 +5,10 @@ plugins {
 
 node {
     // Version of node to use.
-    version.set("20.10.0")
+    version.set("24.24.0")
 
     // Version of npm to use.
-    npmVersion.set("10.2.3")
+    npmVersion.set("11.21.3")
 
     // If true, it will download node using above parameters.
     // If false, it will try to use globally installed node.

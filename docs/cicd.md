@@ -21,7 +21,7 @@ The pipeline has three jobs, with `build-backend` depending on `build-frontend` 
 | Property | Value |
 |----------|-------|
 | Runner | `ubuntu-latest` |
-| Node.js | 20 |
+| Node.js | 24 |
 | Cache | npm (`frontend/package-lock.json`) |
 
 Steps:

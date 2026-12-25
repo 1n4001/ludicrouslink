@@ -8,7 +8,7 @@ This guide covers local development workflows for each component.
 |------|---------|-------|
 | Java (JDK) | 17+ | `java -version` |
 | Go | 1.22+ | `go version` |
-| Node.js | 20+ | `node --version` |
+| Node.js | 24+ | `node --version` |
 | npm | 10+ | `npm --version` |
 
 ## Frontend Development
