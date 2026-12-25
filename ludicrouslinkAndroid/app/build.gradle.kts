@@ -20,7 +20,7 @@ android {
 
     buildTypes {
         debug {
-            isDebuggable = true  // Required for AudioPlaybackCapture API to capture internal audio
+            isDebuggable = true
         }
         release {
             isMinifyEnabled = false

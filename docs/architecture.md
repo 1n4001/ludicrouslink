@@ -1,63 +1,42 @@
 # Architecture
 
-## System Overview
-
-LudicrousLink consists of three main components that work together to deliver a real-time screen streaming experience.
-
-```mermaid
-graph LR
-    subgraph Android ["Android Device"]
-        Screen["Screen Capture<br/>H.264"] -- "TCP Stream (MPEG-TS)" --> MPEGTS
-    end
-
-    subgraph Backend ["Gateway Server (Go)"]
-        MPEGTS["MPEG-TS Parser"] -- "Extract NALUs" --> Hub
-        Hub["WebSocket Hub"]
-        HTTPServer["HTTP Server"]
-    end
-
-    subgraph Frontend ["Web Client (React)"]
-        HTTPServer -. "HTTP (Serve App)" .-> React["React App"]
-        Hub -- "WebSocket (H.264 Frames)" --> Decoder["WebCodecs API"]
-        Decoder -- "Render" --> Canvas["Canvas"]
-    end
-```
-
-## Data Flow
-
-The streaming pipeline is designed for minimal latency:
+LudicrousLink is a phone, a Go fan-out, and a browser. Audio is not in this pipeline. The car plays it over Bluetooth.
 
 ```mermaid
 sequenceDiagram
-    participant A as Android App
-    participant B as Go Backend
-    participant C as Browser Client
+    participant Phone as Android
+    participant Hub as Go :8080
+    participant View as Browser
 
-    A->>A: MediaCodec encodes screen as H.264
-    A->>A: MPEG-TS muxes H.264 NALUs
-    A->>B: TCP stream (MPEG-TS packets)
-    B->>B: Parse PAT → PMT → Video PID
-    B->>B: Extract PES → H.264 NAL units
-    B->>B: Cache SPS/PPS for new clients
-    B->>C: WebSocket JSON (base64 H.264)
-    C->>C: WebCodecs VideoDecoder
-    C->>C: Render to Canvas
+    Phone->>Phone: MediaProjection to H.264
+    Phone->>Hub: /publish CodecInfo and VideoFrame
+    Hub->>View: /ws same FlatBuffer bytes
+    View->>View: WebCodecs or TinyH264 to canvas
+    View->>Hub: /ws TouchEvent
+    Hub->>Phone: forwarded ClientMessage
+    Phone->>Phone: Accessibility gesture
 ```
 
-## Design Decisions
+## Messages
 
-| Decision | Rationale |
-|----------|-----------|
-| **TCP** (not UDP) | Simplicity and reliability on local networks. Android `MediaCodec` feeds directly into a TCP socket. |
-| **MPEG-TS** container | Industry-standard for H.264 transport. Provides PID-based stream multiplexing. |
-| **Go backend** | Excellent concurrency primitives (goroutines/channels) map naturally to the hub-and-spoke pattern. |
-| **WebCodecs API** | Hardware-accelerated H.264 decoding in the browser, much lower latency than MSE or WASM decoders. |
-| **Base64 over WebSocket** | WebSocket text frames with JSON allow structured metadata (frame type, codec info) alongside the payload. |
+Defined in `proto/ludicrouslink.fbs`. WebSocket frames are binary FlatBuffers, not JSON.
 
-## Component Responsibilities
+| Direction | Message | Payload |
+|-----------|---------|---------|
+| Phone to hub to browser | `ServerMessage` | `CodecInfo` (SPS/PPS) or `VideoFrame` (Annex-B H.264, key flag, PTS) |
+| Browser to hub to phone | `ClientMessage` | `TouchEvent` with action and x/y in 0..1 of the video picture |
 
-| Component | Language | Role |
-|-----------|----------|------|
-| `ludicrouslinkAndroid` | Kotlin | Captures screen via `MediaProjection`, encodes H.264, muxes to MPEG-TS, sends over TCP |
-| `backend` | Go | Receives TCP stream, parses MPEG-TS, broadcasts H.264 frames via WebSocket, serves frontend |
-| `frontend` | React/TS | Connects via WebSocket, decodes H.264 with WebCodecs, renders to Canvas |
+The hub caches a **copy** of SPS/PPS and sends it to a viewer that connects mid-stream. The viewer still waits for the next IDR before decoding.
+
+## Ports and discovery
+
+| Socket | Port | Who |
+|--------|------|-----|
+| HTTP, viewer `/ws`, publisher `/publish` | 8080 (`-http`) | Go |
+| mDNS `_ludicrouslink._tcp` | same as `-http` | Go advertises, Android NSD resolves |
+
+There is no separate TCP stream port.
+
+## What is not running
+
+Older docs describe RTMP, nginx, GStreamer, or an MPEG-TS TCP listener. Those programs are gone. `backend/pkg/mpegts` and `MediaCodecStreamer.kt` are leftover from the TCP experiment and are not started.

@@ -1,0 +1,12 @@
+[Unit]
+Description=LudicrousLink NAT from the Tesla Wi-Fi to the phone USB tether
+After=ludicrouslink-ap.service
+Wants=ludicrouslink-ap.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/ludicrouslink-nat
+
+[Install]
+WantedBy=multi-user.target

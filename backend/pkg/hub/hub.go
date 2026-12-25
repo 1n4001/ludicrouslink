@@ -21,6 +21,14 @@ type Client struct {
 
 	// Custom unregister action (optional)
 	Unregister func()
+
+	closeOnce sync.Once
+}
+
+func (c *Client) closeSend() {
+	c.closeOnce.Do(func() {
+		close(c.Send)
+	})
 }
 
 // Hub maintains the set of active clients and broadcasts messages to the
@@ -74,31 +82,34 @@ func (h *Hub) Run() {
 		case client := <-h.unregister:
 			if _, ok := h.clients[client]; ok {
 				delete(h.clients, client)
-				close(client.Send)
+				client.closeSend()
 				log.Printf("Viewer disconnected from %s (%d active)", client.Conn.RemoteAddr(), len(h.clients))
 			}
 		case client := <-h.registerPublisher:
-			if h.publisher != nil {
-				// Disconnect existing publisher
-				log.Printf("New publisher connected, disconnecting old one")
-				close(h.publisher.Send)
-			}
+			h.mu.Lock()
+			old := h.publisher
 			h.publisher = client
+			h.mu.Unlock()
+			if old != nil && old != client {
+				log.Printf("New publisher connected, disconnecting old one")
+				old.closeSend()
+				_ = old.Conn.Close()
+			}
 			log.Printf("Publisher connected from %s", client.Conn.RemoteAddr())
 		case client := <-h.unregisterPublisher:
-			if h.publisher == client {
+			h.mu.Lock()
+			current := h.publisher
+			if current == client {
 				h.publisher = nil
-				close(client.Send)
+			}
+			h.mu.Unlock()
+			if current == client {
+				client.closeSend()
 				log.Printf("Publisher disconnected from %s", client.Conn.RemoteAddr())
 			}
 		case message := <-h.broadcast:
 			for client := range h.clients {
-				select {
-				case client.Send <- message:
-				default:
-					close(client.Send)
-					delete(h.clients, client)
-				}
+				enqueue(client, message)
 			}
 		}
 	}
@@ -107,8 +118,45 @@ func (h *Hub) Run() {
 func (h *Hub) SetCodecInfo(sps, pps []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.sps = sps
-	h.pps = pps
+	// Copy. FlatBuffer and websocket buffers are reused on the next read.
+	h.sps = cloneBytes(sps)
+	h.pps = cloneBytes(pps)
+}
+
+func cloneBytes(b []byte) []byte {
+	if len(b) == 0 {
+		return nil
+	}
+	out := make([]byte, len(b))
+	copy(out, b)
+	return out
+}
+
+// enqueue delivers msg or, if the client is behind, drops queued frames first.
+// A full queue used to mean an 8 second delay and then a disconnect.
+func enqueue(client *Client, message []byte) {
+	if client == nil || client.Send == nil {
+		return
+	}
+	select {
+	case client.Send <- message:
+		return
+	default:
+	}
+	for {
+		select {
+		case _, ok := <-client.Send:
+			if !ok {
+				return
+			}
+		default:
+			select {
+			case client.Send <- message:
+			default:
+			}
+			return
+		}
+	}
 }
 
 func (h *Hub) sendCodecInfo(client *Client) {
@@ -121,7 +169,7 @@ func (h *Hub) sendCodecInfo(client *Client) {
 	}
 
 	msg := BuildCodecInfoMessage(sps, pps)
-	client.Send <- msg
+	enqueue(client, msg)
 }
 
 // BuildCodecInfoMessage creates a FlatBuffer ServerMessage containing CodecInfo
@@ -256,11 +304,7 @@ func (h *Hub) ForwardToPublisher(msg []byte) {
 	h.mu.RUnlock()
 
 	if pub != nil {
-		select {
-		case pub.Send <- msg:
-		default:
-			// Publisher buffer full?
-		}
+		enqueue(pub, msg)
 	}
 }
 
@@ -291,4 +335,3 @@ func (h *Hub) HandlePublisherMessage(data []byte) {
 		}
 	}
 }
-

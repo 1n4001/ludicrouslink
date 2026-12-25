@@ -16,8 +16,8 @@ import java.net.Socket
 import java.nio.ByteBuffer
 
 /**
- * Native MediaCodec H.264 encoder - no RootEncoder dependency
- * Directly sends encoded H.264 to gateway via TCP socket wrapped in MPEG-TS
+ * DEPRECATED. ScreenService uses WebSocketStreamer, not this class.
+ * This is the abandoned TCP length-prefixed encoder. Do not start it.
  */
 class MediaCodecStreamer(
     private val mediaProjectionManager: MediaProjectionManager,

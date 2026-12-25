@@ -1,47 +1,40 @@
 # LudicrousLink
 
-**Low-Latency Android Screen Streaming**
+**Low-latency Android screen streaming**
 
 [![LudicrousLink CI](https://github.com/1n4001/ludicrouslink/actions/workflows/ci.yml/badge.svg)](https://github.com/1n4001/ludicrouslink/actions/workflows/ci.yml)
 
----
+The phone encodes the screen as H.264 and pushes FlatBuffer messages to a Go server over WebSocket. Browsers on the same LAN decode that stream. Audio is left on the car's Bluetooth connection and is not carried here.
 
-LudicrousLink is a complete system for real-time screen streaming from Android devices to web browsers over a local network. It captures the screen on Android, encodes it as H.264 via MPEG-TS, and streams it over TCP to a Go backend, which then broadcasts individual H.264 frames to connected browser clients over WebSocket.
+## Key features
 
-## Key Features
+- Direct H.264 forwarding, no second encode on the server
+- One Go process for the UI, the publisher socket, and every viewer
+- WebCodecs when the browser has `VideoDecoder`, TinyH264 otherwise
+- mDNS type `_ludicrouslink._tcp` on the HTTP port
+- Pointer events from the browser injected on the phone
 
-- :zap: **Low Latency** — Direct H.264 NAL unit forwarding, no re-encoding.
-- :rocket: **High Performance** — Go backend efficiently handles multiple concurrent clients.
-- :globe_with_meridians: **Modern Web UI** — React-based interface with real-time FPS and latency metrics.
-- :satellite: **Auto-Discovery** — mDNS (Zeroconf) for automatic gateway detection.
-- :lock: **TLS Support** — Optional HTTPS with TLS 1.2+ enforcement.
-- :package: **Cross-Platform** — Backend builds for Linux, Windows, and macOS (x64 & ARM).
-
-## Project Structure
+## Layout
 
 ```
 ludicrouslink/
-├── ludicrouslinkAndroid/     # Android screen capture app (Kotlin)
-├── backend/              # Gateway server (Go)
-├── frontend/             # Web client (React + Vite + TypeScript)
-├── docs/                 # This documentation (MkDocs)
-├── .github/workflows/    # CI/CD pipeline
-├── build.gradle.kts      # Root Gradle build configuration
-├── settings.gradle.kts   # Gradle project definitions
-├── mkdocs.yml            # Documentation configuration
-└── pyproject.toml        # Python/docs dependencies
+├── ludicrouslinkAndroid/   # Kotlin capture, encode, touch
+├── backend/                # Go hub
+├── frontend/               # React viewer
+├── proto/ludicrouslink.fbs
+└── docs/
 ```
 
-## Quick Links
+## Start here
 
-| Topic | Description |
-|-------|-------------|
-| [Getting Started](getting-started.md) | Prerequisites and first run |
-| [Architecture](architecture.md) | System design and data flow |
-| [Android App](components/android.md) | Screen capture and streaming |
-| [Backend](components/backend.md) | Go gateway server |
-| [Frontend](components/frontend.md) | React web client |
-| [Build System](build-system.md) | Gradle monorepo setup |
-| [CI/CD](cicd.md) | GitHub Actions pipeline |
-| [Configuration](configuration.md) | CLI flags, TLS, and ports |
-| [Development](development.md) | Local development workflow |
+| Topic | Page |
+|-------|------|
+| First run | [Getting Started](getting-started.md) |
+| Tesla + phone tether | [Raspberry Pi](pi-tesla.md) |
+| Data path | [Architecture](architecture.md) |
+| Phone | [Android](components/android.md) |
+| Server | [Backend](components/backend.md) |
+| Browser | [Frontend](components/frontend.md) |
+| Flags | [Configuration](configuration.md) |
+
+Pages elsewhere in this folder that are marked **Historical** describe removed RTMP or MPEG-TS designs. They are not the current system.

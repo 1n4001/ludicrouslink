@@ -1,3 +1,5 @@
+> **Historical — do not follow this page.** It describes a removed RTMP, GStreamer, RTSP, or MPEG-TS design. The running path is H.264 over WebSocket FlatBuffers on port 8080. Start at [Architecture](architecture.md). Audio is not streamed; the car plays it over Bluetooth.
+
 # LudicrousLink Network Setup Guide
 
 Comprehensive guide for configuring your network for optimal LudicrousLink performance.

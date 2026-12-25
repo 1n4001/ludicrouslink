@@ -3,17 +3,68 @@ import { H264VideoDecoder } from '../services/H264Decoder';
 import { TinyH264Decoder } from '../services/TinyH264Decoder';
 import { Controls } from './Controls';
 import * as flatbuffers from 'flatbuffers';
-import { ServerMessage, ServerPayload, CodecInfo, VideoFrame } from '../proto/ludicrouslink';
+import { ServerMessage, ServerPayload, CodecInfo, VideoFrame, ClientMessage, ClientPayload, TouchEvent, TouchAction } from '../proto/ludicrouslink';
+
+function activeCanvas(container: HTMLElement | null): HTMLCanvasElement | null {
+    if (!container) return null;
+    const canvases = Array.from(container.querySelectorAll('canvas'));
+    for (let i = canvases.length - 1; i >= 0; i--) {
+        if (canvases[i].offsetParent !== null) return canvases[i];
+    }
+    return canvases[0] ?? null;
+}
+
+function contentPoint(canvas: HTMLCanvasElement, clientX: number, clientY: number): { x: number; y: number } | null {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    let contentLeft = rect.left;
+    let contentTop = rect.top;
+    let contentW = rect.width;
+    let contentH = rect.height;
+    if (canvas.width > 0 && canvas.height > 0) {
+        const elementAspect = rect.width / rect.height;
+        const videoAspect = canvas.width / canvas.height;
+        if (videoAspect > elementAspect) {
+            contentH = rect.width / videoAspect;
+            contentTop = rect.top + (rect.height - contentH) / 2;
+        } else if (videoAspect < elementAspect) {
+            contentW = rect.height * videoAspect;
+            contentLeft = rect.left + (rect.width - contentW) / 2;
+        }
+    }
+    const x = (clientX - contentLeft) / contentW;
+    const y = (clientY - contentTop) / contentH;
+    if (x < 0 || y < 0 || x > 1 || y > 1) return null;
+    return { x, y };
+}
+
+function sendTouch(ws: WebSocket, action: TouchAction, x: number, y: number) {
+    const builder = new flatbuffers.Builder(128);
+    const pressure = action === TouchAction.Up || action === TouchAction.Cancel ? 0 : 1;
+    const touch = TouchEvent.createTouchEvent(builder, action, 0, x, y, pressure);
+    const msg = ClientMessage.createClientMessage(builder, ClientPayload.TouchEvent, touch);
+    builder.finish(msg);
+    ws.send(builder.asUint8Array());
+}
+
+function withPairToken(url: string, token: string): string {
+    const trimmed = token.trim();
+    if (!trimmed) return url;
+    const parsed = new URL(url);
+    parsed.searchParams.set('token', trimmed);
+    return parsed.toString();
+}
 
 export const StreamViewer: React.FC = () => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const decoderRef = useRef<H264VideoDecoder | TinyH264Decoder | null>(null);
     const wsRef = useRef<WebSocket | null>(null);
+    const activePointerRef = useRef<number | null>(null);
+    const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+    const lastMoveSentRef = useRef(0);
 
-    // Force software decoder for debugging
-    // const isWebCodecsSupported = 'VideoDecoder' in window;
-    const isWebCodecsSupported = false;
+    const isWebCodecsSupported = typeof VideoDecoder !== 'undefined';
 
     // FPS and Latency tracking
     const frameCountRef = useRef(0);
@@ -22,6 +73,13 @@ export const StreamViewer: React.FC = () => {
 
     const [isConnected, setIsConnected] = useState(false);
     const [wsUrl, setWsUrl] = useState('ws://localhost:8080/ws');
+    const [pairToken, setPairToken] = useState(() => {
+        try {
+            return localStorage.getItem('ludicrouslink.pairToken') ?? '';
+        } catch {
+            return '';
+        }
+    });
     const [fps, setFps] = useState(0);
     const [latency, setLatency] = useState<string>('-');
     const [status, setStatus] = useState('Disconnected');
@@ -53,24 +111,78 @@ export const StreamViewer: React.FC = () => {
         }, 4000);
     }, []);
 
-    const handleVideoTap = useCallback((e: React.MouseEvent | React.TouchEvent) => {
-        // Don't toggle if tapping a button or input
+    const emitTouch = useCallback((action: TouchAction, x: number, y: number) => {
+        const ws = wsRef.current;
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        sendTouch(ws, action, x, y);
+    }, []);
+
+    const handlePointerDown = useCallback((e: React.PointerEvent) => {
         const target = e.target as HTMLElement;
-        if (target.closest('.control-bar') || target.closest('.hud-overlay')) return;
-        setControlsVisible((v: boolean) => !v);
-        resetHideTimer();
-    }, [resetHideTimer]);
+        if (target.closest('.control-bar, .hud-overlay, .debug-overlay, button, input')) return;
+        const container = containerRef.current;
+        const canvas = activeCanvas(container);
+        const top = container?.getBoundingClientRect().top ?? 0;
+        if (!canvas || (!controlsVisible && e.clientY - top < 56)) {
+            setControlsVisible((v) => !v);
+            resetHideTimer();
+            return;
+        }
+        const point = contentPoint(canvas, e.clientX, e.clientY);
+        if (!point) {
+            setControlsVisible((v) => !v);
+            resetHideTimer();
+            return;
+        }
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        activePointerRef.current = e.pointerId;
+        lastPointRef.current = point;
+        lastMoveSentRef.current = performance.now();
+        emitTouch(TouchAction.Down, point.x, point.y);
+    }, [controlsVisible, emitTouch, resetHideTimer]);
+
+    const handlePointerMove = useCallback((e: React.PointerEvent) => {
+        if (activePointerRef.current !== e.pointerId) return;
+        const canvas = activeCanvas(containerRef.current);
+        if (!canvas) return;
+        const now = performance.now();
+        if (now - lastMoveSentRef.current < 32) return;
+        const point = contentPoint(canvas, e.clientX, e.clientY);
+        if (!point) return;
+        e.preventDefault();
+        lastMoveSentRef.current = now;
+        lastPointRef.current = point;
+        emitTouch(TouchAction.Move, point.x, point.y);
+    }, [emitTouch]);
+
+    const endPointer = useCallback((e: React.PointerEvent, action: TouchAction) => {
+        if (activePointerRef.current !== e.pointerId) return;
+        const canvas = activeCanvas(containerRef.current);
+        const point = (canvas ? contentPoint(canvas, e.clientX, e.clientY) : null) ?? lastPointRef.current;
+        activePointerRef.current = null;
+        lastPointRef.current = null;
+        if (point) emitTouch(action, point.x, point.y);
+    }, [emitTouch]);
 
     const connect = useCallback((url: string) => {
         if (wsRef.current) return;
 
         try {
+            try {
+                localStorage.setItem('ludicrouslink.pairToken', pairToken);
+            } catch {
+                // The car browser may block storage. The token is still sent this session.
+            }
+            const target = withPairToken(url, pairToken);
             setStatus('Connecting...');
-            const ws = new WebSocket(url);
+            const ws = new WebSocket(target);
             ws.binaryType = 'arraybuffer'; // Receive binary FlatBuffer messages
             wsRef.current = ws;
+            let opened = false;
 
             ws.onopen = async () => {
+                opened = true;
                 console.log('WebSocket connected');
                 setIsConnected(true);
                 setStatus('Connected');
@@ -92,12 +204,21 @@ export const StreamViewer: React.FC = () => {
                             console.log('Received codec info: SPS', sps?.length, 'bytes, PPS', pps?.length, 'bytes');
                             addLog(`Codec Info: SPS=${sps?.length}B, PPS=${pps?.length}B`, 'info');
 
-                            if (sps && pps && !decoderRef.current) {
+                            if (sps && pps && !decoderRef.current && containerRef.current) {
                                 if (isWebCodecsSupported && canvasRef.current) {
-                                    decoderRef.current = new H264VideoDecoder(canvasRef.current);
-                                    await decoderRef.current.init(sps, pps);
-                                } else if (!isWebCodecsSupported && containerRef.current) {
-                                    console.log('Falling back to TinyH264 decoder');
+                                    let hardware: H264VideoDecoder | null = null;
+                                    try {
+                                        hardware = new H264VideoDecoder(canvasRef.current);
+                                        await hardware.init(sps, pps);
+                                        decoderRef.current = hardware;
+                                        addLog('Using WebCodecs decoder', 'info');
+                                    } catch (err) {
+                                        hardware?.close();
+                                        addLog(`WebCodecs unavailable, using TinyH264: ${err}`, 'warn');
+                                        canvasRef.current.style.display = 'none';
+                                    }
+                                }
+                                if (!decoderRef.current) {
                                     const tinyDecoder = new TinyH264Decoder(containerRef.current);
                                     tinyDecoder.onLog = (msg, type) => {
                                         console.log(`[TinyH264] ${msg}`);
@@ -128,11 +249,12 @@ export const StreamViewer: React.FC = () => {
             };
 
             ws.onclose = () => {
-                const reason = 'WebSocket closed';
+                const refused = !opened;
+                const reason = refused ? 'Connection refused. Check the pairing token.' : 'WebSocket closed';
                 console.log(reason);
-                addLog(reason, 'warn');
+                addLog(reason, refused ? 'error' : 'warn');
                 setIsConnected(false);
-                setStatus('Disconnected');
+                setStatus(refused ? 'Pairing failed' : 'Disconnected');
                 wsRef.current = null;
                 if (decoderRef.current) {
                     decoderRef.current.close();
@@ -150,7 +272,7 @@ export const StreamViewer: React.FC = () => {
             console.error("Connection failed", e);
             setStatus('Connection Failed');
         }
-    }, [addLog, isWebCodecsSupported]);
+    }, [addLog, isWebCodecsSupported, pairToken]);
 
     const disconnect = useCallback(() => {
         if (wsRef.current) {
@@ -169,17 +291,17 @@ export const StreamViewer: React.FC = () => {
     }, []);
 
     const takeScreenshot = useCallback(() => {
-        if (canvasRef.current) {
-            canvasRef.current.toBlob((blob) => {
-                if (!blob) return;
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `ludicrouslink-${Date.now()}.jpg`;
-                a.click();
-                URL.revokeObjectURL(url);
-            }, 'image/jpeg', 0.95);
-        }
+        const canvas = activeCanvas(containerRef.current) ?? canvasRef.current;
+        if (!canvas) return;
+        canvas.toBlob((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `ludicrouslink-${Date.now()}.jpg`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }, 'image/jpeg', 0.95);
     }, []);
 
     // Metrics loop
@@ -220,11 +342,15 @@ export const StreamViewer: React.FC = () => {
     }, []);
 
     return (
-        <div
-            className={`stream-container ${controlsVisible ? '' : 'controls-hidden'}`}
-            onClick={handleVideoTap}
-        >
-            <div className="video-wrapper" ref={containerRef}>
+        <div className={`stream-container ${controlsVisible ? '' : 'controls-hidden'}`}>
+            <div
+                className="video-wrapper"
+                ref={containerRef}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={(e) => endPointer(e, TouchAction.Up)}
+                onPointerCancel={(e) => endPointer(e, TouchAction.Cancel)}
+            >
                 {isWebCodecsSupported && (
                     <canvas ref={canvasRef} className="video-canvas" />
                 )}
@@ -256,6 +382,8 @@ export const StreamViewer: React.FC = () => {
                 onScreenshot={takeScreenshot}
                 wsUrl={wsUrl}
                 setWsUrl={setWsUrl}
+                pairToken={pairToken}
+                setPairToken={setPairToken}
                 fps={fps}
                 latency={latency}
                 status={status}

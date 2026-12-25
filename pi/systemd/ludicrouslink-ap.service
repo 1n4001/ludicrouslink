@@ -1,0 +1,19 @@
+[Unit]
+Description=LudicrousLink Wi-Fi access point
+After=network-pre.target
+Wants=ludicrouslink-nat.service ludicrouslink-dhcp.service
+Before=ludicrouslink-dhcp.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/ludicrouslink.env
+ExecStartPre=/usr/local/sbin/ludicrouslink-ap-prepare
+ExecStart=/usr/sbin/hostapd /etc/ludicrouslink/hostapd.conf
+ExecStartPost=/bin/sleep 1
+ExecStartPost=/usr/local/sbin/ludicrouslink-ap-post
+ExecStopPost=/usr/local/sbin/ludicrouslink-ap-stop
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

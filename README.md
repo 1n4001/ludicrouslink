@@ -1,102 +1,82 @@
 # LudicrousLink - Low-Latency Android Screen Streaming
 
-[![LudicrousLink CI](https://github.com/1n4001/ludicrouslink/actions/workflows/ci.yml/badge.svg)](https://github.com/1n4001/ludicrouslink/actions/workflows/ci.yml) 
+[![LudicrousLink CI](https://github.com/1n4001/ludicrouslink/actions/workflows/ci.yml/badge.svg)](https://github.com/1n4001/ludicrouslink/actions/workflows/ci.yml)
 
-A complete system for real-time screen streaming from Android devices to web browsers over a local network.
+Streams an Android screen to a browser on the local network. The phone encodes H.264 and pushes FlatBuffer messages over WebSocket. A Go process fans those bytes out to browsers. Audio is not part of this path: playback stays on the car's Bluetooth connection.
 
 ## Quick Start
 
 ### Prerequisites
-- **Android**: Android 10+ Device
+- **Android**: Android 12+ (minSdk 31)
 - **Host**: Windows/Linux/macOS with:
   - Java 17+ (for Gradle)
   - Go 1.22+
-  - Node.js 20+ (optional, Gradle can manage it)
+  - Node.js 24+ (optional, Gradle can manage it)
 
 ### Running the Server
-The project is a monorepo managed by Gradle. You can run the entire backend stack (which serves the frontend) with a single command:
 
 ```bash
-# Windows
-./gradlew runBackend
-
-# Linux/Mac
 ./gradlew runBackend
 ```
 
-This command will:
-1. Build the React Frontend (`frontend/`)
-2. Copy assets to the Backend (`backend/public/`)
-3. Compile and Run the Go Backend (`backend/`)
+This builds the React frontend, copies it to `backend/public/`, and runs the Go server.
 
-Once running, access the web client at: **http://localhost:8080**
+Open **http://localhost:8080**. The viewer socket is `ws://<host>:8080/ws`. The phone publishes to `ws://<host>:8080/publish`.
 
-### android App
-Build and install the Android app:
+### Android App
+
 ```bash
 ./gradlew :ludicrouslinkAndroid:app:installDebug
 ```
 
-## System Architecture (v3)
+Enter `host:8080`, or leave the field empty and tap a discovered gateway. Grant screen capture. For remote touch, also enable LudicrousLink under Settings, Accessibility.
 
-```mermaid
-graph LR
-    subgraph Android [Android Device]
-        Screen[Screen Capture<br/>H.264] -- "TCP Stream (MPEG-TS)" --> MPEGTS
-    end
+### Raspberry Pi and a Tesla
 
-    subgraph Backend ["Gateway Server (Go)"]
-        MPEGTS[MPEG-TS Parser] -- "Extract NALUs" --> Hub
-        Hub[WebSocket Hub]
-        HTTPServer[HTTP Server]
-    end
-
-    subgraph Frontend ["Web Client (React)"]
-        HTTPServer -. "HTTP (Serve App)" .-> React[React App]
-        Hub -- "WebSocket (H.264 Frames)" --> Decoder[WebCodecs API]
-        Decoder -- "Render" --> Canvas[Canvas]
-    end
+```bash
+sudo ./pi/setup.sh
 ```
 
-### Improvements in v3
-- **Frontend**: Ported to **React + Vite** + TypeScript. Uses **WebCodecs API** for hardware-accelerated H.264 decoding in the browser.
-- **Backend**: Rewritten in **Go**. High-performance, concurrent handling of TCP streams and WebSocket broadcasting. Replaces Python/GStreamer.
-- **Build**: Unified **Gradle** build system. No manual `pip` or `npm` commands required for standard execution.
+The Pi's Wi-Fi is an access point at **100.64.0.1** (the Tesla browser will not open a `192.168` address). The phone is USB-ethernet-tethered into the Pi, and the car's traffic is NATed out that link. Setup prints a pairing token; the phone and the browser both send it before a socket is accepted. Audio stays on Bluetooth. Steps for the phone and the car are in [docs/pi-tesla.md](docs/pi-tesla.md).
+
+## System Architecture
+
+```mermaid
+sequenceDiagram
+    participant Phone as Android MediaCodec
+    participant Hub as Go hub :8080
+    participant View as Browser /ws
+
+    Phone->>Hub: ws://host:8080/publish ServerMessage
+    Note over Phone,Hub: CodecInfo then VideoFrame FlatBuffers
+    Hub->>View: same bytes, plus cached SPS/PPS for late viewers
+    View->>View: WebCodecs, or TinyH264 if VideoDecoder is missing
+```
+
+- **Android** captures with MediaProjection, encodes H.264, and sends `CodecInfo` / `VideoFrame` FlatBuffers.
+- **Go** serves the UI, accepts one publisher on `/publish`, and broadcasts to `/ws`. It advertises `_ludicrouslink._tcp` on the HTTP port.
+- **Browser** prefers the WebCodecs `VideoDecoder`. TinyH264 is the fallback. Pointer events go back as `ClientMessage` / `TouchEvent`.
+
+There is no TCP MPEG-TS listener and no RTMP gateway. `backend/pkg/mpegts` and `MediaCodecStreamer.kt` are the previous transport and are not started.
 
 ## Project Structure
 
 ```
 ludicrouslink/
 ├── ludicrouslinkAndroid/     # Android application (Kotlin)
-├── frontend/             # Web Client (React, Vite, TypeScript)
-├── backend/              # Gateway Server (Go)
-├── build.gradle.kts      # Root build configuration
-└── settings.gradle.kts   # Project definitions
+├── frontend/                 # Web client (React, Vite, TypeScript)
+├── backend/                  # Gateway (Go)
+├── proto/ludicrouslink.fbs   # FlatBuffers schema
+├── pi/                       # Tesla access point, USB-tether NAT
+└── docs/                     # MkDocs. Pages marked Historical are not the live design.
 ```
-
-## Features
-
-- **Low Latency** - Direct H.264 NAL unit forwarding.
-- **High Performance** - Go backend efficiently handles multiple clients.
-- **Modern Web UI** - React-based interface with connection stats (FPS, Latency).
-- **Auto-Discovery** - mDNS (Zeroconf) support for easy connection.
 
 ## Development
 
-### Frontend
 ```bash
-cd frontend
-npm run dev
-```
-
-### Backend
-```bash
-cd backend
-go run .
-```
-
-### Android
-Open `ludicrouslinkAndroid` in Android Studio or use Gradle tasks at the root:
-```bash
+cd frontend && npm run dev    # http://localhost:5173, socket defaults to :8080
+cd backend && go run .        # http://localhost:8080
 ./gradlew :ludicrouslinkAndroid:app:assembleDebug
 ```
+
+Flags: `-http` (default 8080), `-cert` and `-key` for TLS 1.2+.

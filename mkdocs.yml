@@ -50,6 +50,7 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Getting Started: getting-started.md
+  - Raspberry Pi in a Tesla: pi-tesla.md
   - Architecture: architecture.md
   - Components:
     - Android App: components/android.md

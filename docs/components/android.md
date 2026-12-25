@@ -1,58 +1,30 @@
-# Android App
+# Android app
 
-The `ludicrouslinkAndroid` module is a native Kotlin Android application responsible for screen capture and streaming.
+Kotlin app in `ludicrouslinkAndroid`. It captures the screen, encodes H.264, and publishes FlatBuffers. It does not capture audio.
 
-## Source Structure
+## Files
 
 ```
-ludicrouslinkAndroid/app/src/main/java/com/cesicorp/ludicrouslink/
-├── MainActivity.kt          # UI and permission handling
-├── ScreenService.kt         # Foreground service for screen capture
-├── MediaCodecStreamer.kt     # H.264 encoding and MPEG-TS muxing
-├── ServiceDiscovery.kt      # mDNS gateway discovery
-└── Extensions.kt            # Kotlin extension utilities
+com/cesicorp/ludicrouslink/
+├── MainActivity.kt            # Address, quality, permissions, mDNS result
+├── ScreenService.kt           # Foreground service
+├── WebSocketStreamer.kt       # MediaCodec and /publish
+├── ServiceDiscovery.kt        # NSD browse for _ludicrouslink._tcp
+└── TouchInjectionService.kt   # Accessibility gestures
 ```
 
-## How It Works
+`MediaCodecStreamer.kt` is the unused TCP encoder. The service starts `WebSocketStreamer`.
 
-### Screen Capture
+## Capture
 
-The app uses Android's `MediaProjection` API to capture the screen. This requires user consent via a system dialog, after which `ScreenService` runs as a foreground service to ensure capture continues in the background.
+`MainActivity` starts `ScreenService` and that service calls `startForeground` immediately (`specialUse` until capture). After the user grants projection, the service switches to `mediaProjection` and only then calls `getMediaProjection()`.
 
-### Video Encoding
+`WebSocketStreamer` opens `ws://host:port/publish`, sends `CodecInfo` from the encoder's SPS/PPS, then one `VideoFrame` per buffer. Quality presets are 480p / 1 Mbps, 720p / 2 Mbps, and 1080p / 4 Mbps, Baseline, IDR about once a second.
 
-`MediaCodecStreamer` configures a hardware `MediaCodec` encoder for H.264:
+## Discovery
 
-- **Codec**: `video/avc` (H.264)
-- **Output**: NAL units wrapped in MPEG-TS packets
-- **Transport**: Sent over a raw TCP socket to the gateway server
+`ServiceDiscovery` browses `_ludicrouslink._tcp`. A hit is shown under the address field. An empty field is filled in. The default port if the user types only a host is 8080.
 
-### Service Discovery
+## Touch
 
-`ServiceDiscovery` uses Android's `NsdManager` to discover the gateway on the local network. However, in the current architecture, the gateway address is typically configured directly in the app settings.
-
-## Requirements
-
-- Android 10 (API 29) or higher
-- Screen capture permission (granted at runtime)
-
-## Building
-
-=== "Gradle (from root)"
-
-    ```bash
-    ./gradlew :ludicrouslinkAndroid:app:assembleDebug
-    ```
-
-=== "Android Studio"
-
-    Open the `ludicrouslinkAndroid/` directory in Android Studio and use the standard build/run workflow.
-
-## Key Dependencies
-
-| Dependency | Purpose |
-|------------|---------|
-| `MediaProjection` | Screen capture API |
-| `MediaCodec` | Hardware H.264 encoding |
-| `NsdManager` | mDNS service discovery |
-| Jetpack Compose | Modern UI toolkit |
+`TouchInjectionService` must be enabled in system accessibility settings. It tracks Down, Move, and Up as one continued gesture. Coordinates are 0..1 across the video picture, mapped onto the phone display.

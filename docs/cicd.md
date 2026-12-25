@@ -21,7 +21,7 @@ The pipeline has three jobs, with `build-backend` depending on `build-frontend` 
 | Property | Value |
 |----------|-------|
 | Runner | `ubuntu-latest` |
-| Node.js | 20 |
+| Node.js | 24 |
 | Cache | npm (`frontend/package-lock.json`) |
 
 Steps:
@@ -65,7 +65,7 @@ Steps:
 |----------|-------|
 | Runner | `ubuntu-latest` |
 | JDK | 17 (Temurin) |
-| Android SDK | via `android-actions/setup-android@v3` |
+| Android SDK | via `android-actions/setup-android@v4` (`platform-tools` only; the old `tools` package is gone) |
 
 Steps:
 

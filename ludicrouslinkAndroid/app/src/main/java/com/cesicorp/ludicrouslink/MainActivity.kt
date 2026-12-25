@@ -23,16 +23,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnClearLog: Button
     private lateinit var tvStatus: TextView
     private lateinit var etGatewayAddress: EditText
+    private lateinit var etPairToken: EditText
     private lateinit var tvLog: TextView
     private lateinit var svLog: ScrollView
     private lateinit var rgQuality: RadioGroup
+    private lateinit var tvDiscovered: TextView
+    private var serviceDiscovery: ServiceDiscovery? = null
+    private var discoveredAddress: String? = null
 
     private var isStreaming = false
     private val REQUEST_PERMISSIONS = 1001
     private val PREFS_NAME = "LudicrousLinkPrefs"
     private val KEY_GATEWAY_ADDRESS = "gateway_address"
+    private val KEY_PAIR_TOKEN = "pair_token"
     private val KEY_QUALITY = "quality"
-    private val DEFAULT_PORT = 8888
+    private val DEFAULT_PORT = 8080
 
     private val mediaProjectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -85,9 +90,14 @@ class MainActivity : AppCompatActivity() {
         btnClearLog = findViewById(R.id.btnClearLog)
         tvStatus = findViewById(R.id.tvStatus)
         etGatewayAddress = findViewById(R.id.etGatewayAddress)
+        etPairToken = findViewById(R.id.etPairToken)
         tvLog = findViewById(R.id.tvLog)
         svLog = findViewById(R.id.svLog)
         rgQuality = findViewById(R.id.rgQuality)
+        tvDiscovered = findViewById(R.id.tvDiscovered)
+        tvDiscovered.setOnClickListener {
+            discoveredAddress?.let { address -> etGatewayAddress.setText(address) }
+        }
 
         // Bind AppLog to UI
         AppLog.bind(tvLog, svLog)
@@ -99,6 +109,7 @@ class MainActivity : AppCompatActivity() {
         if (!saved.isNullOrEmpty()) {
             etGatewayAddress.setText(saved)
         }
+        etPairToken.setText(prefs.getString(KEY_PAIR_TOKEN, ""))
 
         // Restore quality setting
         val savedQuality = prefs.getString(KEY_QUALITY, "MEDIUM")
@@ -123,8 +134,11 @@ class MainActivity : AppCompatActivity() {
                 val address = etGatewayAddress.text.toString().trim()
                 if (address.isNotEmpty()) {
                     // Save settings
-                    prefs.edit().putString(KEY_GATEWAY_ADDRESS, address).apply()
-                    prefs.edit().putString(KEY_QUALITY, getSelectedQuality().name).apply()
+                    prefs.edit()
+                        .putString(KEY_GATEWAY_ADDRESS, address)
+                        .putString(KEY_PAIR_TOKEN, etPairToken.text.toString().trim())
+                        .putString(KEY_QUALITY, getSelectedQuality().name)
+                        .apply()
 
                     // Set quality on service
                     ScreenService.INSTANCE?.quality = getSelectedQuality()
@@ -154,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             registerReceiver(streamReceiver, filter)
         }
+        startGatewayDiscovery()
     }
 
     private fun parseAddress(address: String): Pair<String, Int> {
@@ -223,7 +238,10 @@ class MainActivity : AppCompatActivity() {
         val screenService = ScreenService.INSTANCE
         if (screenService != null) {
             if (screenService.isPrepared()) {
-                screenService.startStream(host, port)
+                if (!TouchInjectionService.isEnabled(this)) {
+                    AppLog.w(TAG, "Touch control is off. Enable LudicrousLink in Settings > Accessibility.")
+                }
+                screenService.startStream(host, port, etPairToken.text.toString().trim())
                 AppLog.i(TAG, "Stream started")
             } else {
                 AppLog.e(TAG, "Stream not prepared")
@@ -245,6 +263,8 @@ class MainActivity : AppCompatActivity() {
             tvStatus.text = "\u25CF Streaming"
             etGatewayAddress.isEnabled = false
             etGatewayAddress.alpha = 0.5f
+            etPairToken.isEnabled = false
+            etPairToken.alpha = 0.5f
             rgQuality.isEnabled = false
             for (i in 0 until rgQuality.childCount) {
                 rgQuality.getChildAt(i).isEnabled = false
@@ -254,6 +274,8 @@ class MainActivity : AppCompatActivity() {
             tvStatus.text = "\u23F8 Idle"
             etGatewayAddress.isEnabled = true
             etGatewayAddress.alpha = 1.0f
+            etPairToken.isEnabled = true
+            etPairToken.alpha = 1.0f
             rgQuality.isEnabled = true
             for (i in 0 until rgQuality.childCount) {
                 rgQuality.getChildAt(i).isEnabled = true
@@ -279,8 +301,11 @@ class MainActivity : AppCompatActivity() {
             val address = etGatewayAddress.text.toString().trim()
             if (address.isNotEmpty()) {
                 val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                prefs.edit().putString(KEY_GATEWAY_ADDRESS, address).apply()
-                prefs.edit().putString(KEY_QUALITY, getSelectedQuality().name).apply()
+                prefs.edit()
+                    .putString(KEY_GATEWAY_ADDRESS, address)
+                    .putString(KEY_PAIR_TOKEN, etPairToken.text.toString().trim())
+                    .putString(KEY_QUALITY, getSelectedQuality().name)
+                    .apply()
                 ScreenService.INSTANCE?.quality = getSelectedQuality()
                 requestPermissionsAndStart()
             } else {
@@ -294,12 +319,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        serviceDiscovery?.stopDiscovery()
+        serviceDiscovery = null
         super.onDestroy()
         unregisterReceiver(streamReceiver)
         AppLog.unbind()
         val screenService = ScreenService.INSTANCE
         if (screenService != null && !screenService.isStreaming()) {
             stopService(Intent(this, ScreenService::class.java))
+        }
+    }
+
+    private fun startGatewayDiscovery() {
+        serviceDiscovery = ServiceDiscovery(this).also { discovery ->
+            discovery.startDiscovery { gateway ->
+                val address = "${gateway.host}:${gateway.port}"
+                discoveredAddress = address
+                tvDiscovered.visibility = android.view.View.VISIBLE
+                tvDiscovered.text = "Found $address — tap to use"
+                if (etGatewayAddress.text.isNullOrBlank()) {
+                    etGatewayAddress.setText(address)
+                }
+                AppLog.i(TAG, "Discovered gateway $address")
+            }
         }
     }
 
