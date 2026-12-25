@@ -1,0 +1,16 @@
+[Unit]
+Description=LudicrousLink gateway
+After=network-online.target ludicrouslink-ap.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ludicrouslink
+Group=ludicrouslink
+WorkingDirectory=/opt/ludicrouslink
+ExecStart=/opt/ludicrouslink/ludicrouslink -http 8080
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

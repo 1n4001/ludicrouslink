@@ -1,0 +1,2 @@
+# Phone USB tethering enumerates as rndis_host or cdc_ncm. Re-apply NAT when it appears.
+ACTION=="add", SUBSYSTEM=="net", ENV{ID_BUS}=="usb", TAG+="systemd", ENV{SYSTEMD_WANTS}="ludicrouslink-nat.service"

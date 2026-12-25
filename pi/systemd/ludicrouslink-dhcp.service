@@ -1,0 +1,15 @@
+[Unit]
+Description=LudicrousLink DHCP and DNS for the Tesla Wi-Fi
+After=ludicrouslink-ap.service
+BindsTo=ludicrouslink-ap.service
+PartOf=ludicrouslink-ap.service
+
+[Service]
+Type=simple
+ExecStartPre=/usr/local/sbin/ludicrouslink-dhcp-wait
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/etc/ludicrouslink/dnsmasq.conf
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=ludicrouslink-ap.service

@@ -31,6 +31,14 @@ Open **http://localhost:8080**. The viewer socket is `ws://<host>:8080/ws`. The 
 
 Enter `host:8080`, or leave the field empty and tap a discovered gateway. Grant screen capture. For remote touch, also enable LudicrousLink under Settings, Accessibility.
 
+### Raspberry Pi and a Tesla
+
+```bash
+sudo ./pi/setup.sh
+```
+
+The Pi's Wi-Fi is an access point at **100.64.0.1** (the Tesla browser will not open a `192.168` address). The phone is USB-ethernet-tethered into the Pi, and the car's traffic is NATed out that link. Audio stays on Bluetooth. Steps for the phone and the car are in [docs/pi-tesla.md](docs/pi-tesla.md).
+
 ## System Architecture
 
 ```mermaid
@@ -59,6 +67,7 @@ ludicrouslink/
 ├── frontend/                 # Web client (React, Vite, TypeScript)
 ├── backend/                  # Gateway (Go)
 ├── proto/ludicrouslink.fbs   # FlatBuffers schema
+├── pi/                       # Tesla access point, USB-tether NAT
 └── docs/                     # MkDocs. Pages marked Historical are not the live design.
 ```
 

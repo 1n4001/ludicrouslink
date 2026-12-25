@@ -1,0 +1,5 @@
+#!/bin/bash
+# NetworkManager calls this as: <interface> <action>
+case "${2:-}" in
+    up|dhcp4-change) /usr/local/sbin/ludicrouslink-nat ;;
+esac

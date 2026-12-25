@@ -56,4 +56,4 @@ cd frontend && npm run build
 
 ## Docs
 
-`README.md`, `docs/architecture.md`, `docs/getting-started.md`, `docs/configuration.md`, and `docs/components/` match this design. Anything marked **Historical** describes the deleted RTMP/GStreamer or MPEG-TS gateway. Do not "fix" the live code to match those pages.
+`README.md`, `docs/architecture.md`, `docs/getting-started.md`, `docs/configuration.md`, `docs/pi-tesla.md`, and `docs/components/` match this design. The Pi scripts in `pi/` publish the viewer at `100.64.0.1:8080` and NAT the Tesla Wi-Fi out the phone's USB tether. Anything marked **Historical**, including `prototyping/pi-gateway/`, describes the deleted RTMP/GStreamer or MPEG-TS gateway. Do not "fix" the live code to match those pages.

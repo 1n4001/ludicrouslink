@@ -30,6 +30,7 @@ ludicrouslink/
 | Topic | Page |
 |-------|------|
 | First run | [Getting Started](getting-started.md) |
+| Tesla + phone tether | [Raspberry Pi](pi-tesla.md) |
 | Data path | [Architecture](architecture.md) |
 | Phone | [Android](components/android.md) |
 | Server | [Backend](components/backend.md) |
