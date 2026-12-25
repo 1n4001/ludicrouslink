@@ -223,6 +223,8 @@ if command -v raspi-config >/dev/null 2>&1; then
     raspi-config nonint do_wifi_country "$AP_COUNTRY" || true
 fi
 
+bash "$ROOT/fast-boot.sh"
+
 systemctl daemon-reload
 systemctl enable ludicrouslink-ap.service ludicrouslink-dhcp.service ludicrouslink-nat.service
 if ! systemctl restart ludicrouslink-ap.service; then

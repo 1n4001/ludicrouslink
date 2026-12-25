@@ -1,7 +1,7 @@
 [Unit]
 Description=LudicrousLink gateway
-After=network-online.target ludicrouslink-ap.service
-Wants=network-online.target
+After=ludicrouslink-ap.service
+Wants=ludicrouslink-ap.service
 
 [Service]
 Type=simple

@@ -1,7 +1,7 @@
 [Unit]
 Description=LudicrousLink NAT from the Tesla Wi-Fi to the phone USB tether
-After=network-online.target
-Wants=network-online.target
+After=ludicrouslink-ap.service
+Wants=ludicrouslink-ap.service
 
 [Service]
 Type=oneshot

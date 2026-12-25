@@ -48,6 +48,22 @@ Check the result:
 sudo ludicrouslink-status
 ```
 
+Reboot once after the first setup. That boot is the fast one.
+
+## Boot time
+
+`pi/fast-boot.sh` runs from setup. A desktop image will not get there; use Raspberry Pi OS Lite. After a reboot the gateway is up in roughly the low teens of seconds on a Pi 4, a few seconds less on a Pi 5. The bootloader itself is several seconds and cannot be removed.
+
+What it changes:
+
+- The gateway and NAT no longer wait for `network-online`. That wait is the phone tether, and it is often missing for half a minute when the car first supplies power. NAT is applied when the phone enumerates.
+- HDMI detection, the camera probe, the splash screen, onboard audio, and Bluetooth are off. The Pi is headless. To use a monitor, delete the `ludicrouslink-fastboot` block in `config.txt` and reboot.
+- NetworkManager's wait-online service, ModemManager, Avahi, swap, and the daily apt timers are masked. ModemManager otherwise probes the phone's USB gadget. Avahi otherwise holds UDP 5353, which the gateway uses for mDNS.
+- On an SD-card boot, the EEPROM boot order becomes SD-only (`BOOT_ORDER=0xf1`) and network install is disabled. That skips the USB and netboot probes. A Pi that boots from USB or NVMe is left alone. This takes a power cycle, not just a reboot.
+- Root filesystem checks are left on. The car cuts power. Skipping `fsck` would boot faster and then eat the card.
+
+`systemd-analyze blame` after a reboot shows what is left.
+
 ## 2. Put the phone in USB ethernet tether
 
 The Pi has to be the USB host. The phone becomes a USB ethernet gadget and is the gateway's upstream.

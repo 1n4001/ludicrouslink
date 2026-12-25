@@ -28,6 +28,8 @@ Default port is **8080** for both the viewer and the publisher. mDNS type is `_l
 
 `-token` or `LUDICROUSLINK_TOKEN` gates `/ws` and `/publish`. The HTML page stays open so the token can be typed. An empty token leaves the sockets open for local development. Do not put the token in mDNS. Compare it with `pkg/pair`. Dashes and case are ignored.
 
+The Pi gateway must not `Wants=network-online.target`. That waits for the phone tether and adds tens of seconds at car power-on. NAT is applied when the USB gadget appears. Fast-boot settings live in `pi/fast-boot.sh`.
+
 ## Where the code is
 
 - Android publisher: `ludicrouslinkAndroid/.../WebSocketStreamer.kt`, `ScreenService.kt`, `MainActivity.kt`, `ServiceDiscovery.kt`, `TouchInjectionService.kt`
